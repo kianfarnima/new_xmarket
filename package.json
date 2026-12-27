@@ -1,0 +1,40 @@
+{
+  "name": "xmarket-gateway",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx scripts/local.ts",
+    "build": "node scripts/bundle.mjs",
+    "lint": "tsc --noEmit",
+    "start": "tsx scripts/local.ts",
+    "test": "node --import tsx --test test/analysis/*.test.ts"
+  },
+  "dependencies": {
+    "@netlify/database": "^2.0.6",
+    "@netlify/server": "^0.2.4",
+    "@types/express": "^5.0.6",
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
+    "cytoscape": "^3.35.0",
+    "drizzle-orm": "^1.0.0-beta.22",
+    "esbuild": "^0.28.2",
+    "express": "^5.3.0",
+    "fast-xml-parser": "^5.12.2",
+    "js-yaml": "^5.5.0",
+    "lucide-react": "^1.96.0",
+    "openai": "^7.82.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "recharts": "^3.11.3",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^1.0.0-beta.22"
+  }
+}
