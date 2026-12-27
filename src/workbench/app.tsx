@@ -1,14 +1,15 @@
 import {useState,useMemo,useEffect} from 'react'
 import {createRoot} from 'react-dom/client'
-import {LayoutDashboard,ChartCandlestick,BrainCircuit,MessagesSquare,Factory,ChevronDown,Bell,Moon,Sun,UserRound,Menu,Download,RefreshCw,CalendarDays,Clock3,Sparkles,ArrowLeft,TrendingDown,TrendingUp,PackageOpen,Scale,ChevronLeft,Activity,Globe2,FileText,Database,Box,Layers,TriangleAlert,X,History as HistoryIcon} from 'lucide-react'
-import {analyze,findings,fmt,digits,instruments,symbols,age,type Snapshot,type Market,type SymbolId} from '../cognitive/model.ts'
+import {LayoutDashboard,ChartCandlestick,BrainCircuit,MessagesSquare,Factory,ChevronDown,Bell,Moon,Sun,UserRound,Menu,Download,RefreshCw,CalendarDays,Clock3,Sparkles,ArrowLeft,TrendingDown,TrendingUp,PackageOpen,Scale,ChevronLeft,Activity,Globe2,FileText,Database,Box,Layers,TriangleAlert,X,History as HistoryIcon,Network} from 'lucide-react'
+import {analyze,findings,fmt,digits,instruments,symbols,age,type Snapshot,type Market,type SymbolId,type News} from '../cognitive/model.ts'
 import {reference} from '../cognitive/reference.ts'
-import {Chart,Flag,Change,Spark,Orb,dateLabel,save} from './charts'
-import {Agent,Assistant,Procurement,Connections,Archive,api,type Run} from './pages'
+import {Chart,Flag,Change,Spark,Orb,dateLabel,save} from './charts.js'
+import {Agent,Assistant,Procurement,Connections,Archive,api,type Run} from './pages.js'
+import {DataGraph} from './insight.js'
 import './style.css'
 
 const pages=[
- ['home','داشبورد',LayoutDashboard],['markets','بازارها',ChartCandlestick],['agent','عامل هوشمند',BrainCircuit],
+ ['home','داشبورد',LayoutDashboard],['markets','بازارها',ChartCandlestick],['data','داده و گراف',Network],['agent','عامل هوشمند',BrainCircuit],
  ['chat','دستیار هوش مصنوعی',MessagesSquare],['supply','تأمین و تولید',Factory],
  ['archive','گزارش‌ها',HistoryIcon],['sources','منابع داده',Database],
 ] as const
@@ -26,7 +27,7 @@ export function report(state:Run){
    for(const f of a.outlook)sections.push(f.h+' جلسه | '+f.model+' | '+fmt(f.center,digits(id))+' ['+fmt(f.low,digits(id))+' – '+fmt(f.high,digits(id))+'] | خطای روش آزمایشی '+fmt(f.error)+'٪ | خطای مبنا '+fmt(f.naive)+'٪ | پوشش '+fmt(f.coverage)+'٪ | n='+f.n)
    sections.push(s.routes[id]||'آرشیو اولیه')
  }
- sections.push('رویدادهای نیازمند بررسی',...s.news.map(n=>[n.date,n.title,n.url].join(' ')),'دامنه تجربی با پوشش هدف ۸۰٪ است. تحلیل روزانه تضمین یا توصیه معامله نیست.')
+ sections.push('رویدادهای نیازمند بررسی',...s.news.map((n: News)=>[n.date,n.title,n.url].join(' ')),'دامنه تجربی با پوشش هدف ۸۰٪ است. تحلیل روزانه تضمین یا توصیه معامله نیست.')
  save('XMarket3-'+m.LME_3M.date+'.txt',sections.join('\n'))
 }
 function Summary({market:m}:{market:Market}){
@@ -98,7 +99,7 @@ function App(){
  <button className="profile flex" aria-label="گزینه‌های کاربری" onClick={()=>toggle('user')}><span><UserRound/></span><ChevronDown size={16}/></button>
  </div>
  {menu==='user'&&<div className="dropdown"><a href="#archive"><HistoryIcon/>تاریخچه گزارش‌ها</a><a href="#sources"><Database/>منابع و اتصالات</a><a href="/terminal.html"><Box/>ترمینال تخصصی</a><a href="/XMarket3.zip" download><Download/>دانلود کد کامل ZIP</a></div>}
- {menu==='alerts'&&<div className="dropdown notices"><h3>هشدارهای بازار</h3>{alerts.map(id=><a key={id} href="#markets" onClick={()=>{choose(id);show('')}}>{instruments[id][0]} · {m[id].stale?'قدیمی':m[id].jump?'جهش مشکوک':<Change value={m[id].day}/>}</a>)}{s.issues.map(i=><a href="#sources" key={i}>اختلال · {i}</a>)}{!alerts.length&&!s.issues.length&&<p>هشدار فعالی وجود ندارد.</p>}</div>}
+ {menu==='alerts'&&<div className="dropdown notices"><h3>هشدارهای بازار</h3>{alerts.map(id=><a key={id} href="#markets" onClick={()=>{choose(id);show('')}}>{instruments[id][0]} · {m[id].stale?'قدیمی':m[id].jump?'جهش مشکوک':<Change value={m[id].day}/>}</a>)}{s.issues.map((i: string)=><a href="#sources" key={i}>اختلال · {i}</a>)}{!alerts.length&&!s.issues.length&&<p>هشدار فعالی وجود ندارد.</p>}</div>}
  </div></header>
  {menu&&<button aria-label="بستن" className="veil" onClick={()=>show('')}/>}
  <main className="wrap">
@@ -123,6 +124,7 @@ function App(){
  <div className="split"><Chart snap={s} market={m} id={selected} choose={choose}/>{page==='home'?<Summary market={m}/>:<Connections run={run} compact/>}</div>
  <div className="split lower"><Watch s={s} m={m} select={select}/><Events s={s} m={m} all={page==='markets'}/></div>
  </>}
+ {page==='data'&&<DataGraph snap={s} market={m}/>}
  {page==='agent'&&<Agent run={run} m={m} start={()=>load('agent')} busy={busy}/>}
  <div hidden={page!=='chat'}><Assistant run={run} visible={page==='chat'}/></div>
  {page==='supply'&&<Procurement m={m}/>}

@@ -8,7 +8,7 @@ import type { DailyPoint, DataSource, InstrumentMeta, NewsLike, QuoteLike } from
 export const NOW = '2026-12-14T19:30:00Z';
 
 export function testCfg(patch: Partial<AnalysisConfig> = {}): AnalysisConfig {
-  const raw = load(fs.readFileSync(path.join(process.cwd(), 'config.yaml'), 'utf-8')) as { analysis: AnalysisConfig };
+  const raw = load(fs.readFileSync(path.join(process.cwd(), 'netlify/server/config.yaml'), 'utf-8')) as { analysis: AnalysisConfig };
   const a = JSON.parse(JSON.stringify(raw.analysis)) as AnalysisConfig;
   a.now_override = NOW;
   return Object.assign(a, patch);

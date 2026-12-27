@@ -1,7 +1,7 @@
 import {useState,useEffect,useRef,type FormEvent} from 'react'
 import {Sparkles,Play,SendHorizontal,Check,Trash2,ArrowUpLeft,FileDown,TriangleAlert,MessagesSquare,ExternalLink,BrainCircuit,Database,ChevronDown,Plus} from 'lucide-react'
 import {analyze,instruments,symbols,fmt,digits,findings,age,type Market,type SymbolId,type Snapshot} from '../cognitive/model.ts'
-import {dateLabel,Change,Orb} from './charts'
+import {dateLabel,Change,Orb} from './charts.js'
 export type Run={snapshot:Snapshot,id:number|null,memo:string|null,saved:boolean}
 export async function api(route:string,body?:unknown,method?:string){
  const res=await fetch('/api/desk'+route,{method:method??(body?'POST':'GET'),headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(95000)})
