@@ -19,7 +19,11 @@ import { computeRollingSentiment, scoreHeadlineSentiment } from './src/utils/sen
 import {
   AI_MODEL,
   INSIGHT_TASKS,
+  aiRoleForTask,
+  aiStatus,
   aiTarget,
+  aiTestAll,
+  aiTestProvider,
   buildAiInput,
   buildChartInput,
   buildExplainInput,
@@ -613,7 +617,7 @@ export function createGatewayServer(cfg: GatewayConfig) {
     res.status(result.ok ? 200 : 422).json(result);
   });
 
-  const aiEnv = () => ({});
+  const aiEnv = () => process.env;
   const aiGatewayContext = (): { market: string; news: string; rows: Array<Record<string, unknown>> } => {
     const snap = hub.snapshot() as unknown as Record<string, Record<string, { v?: number; ts?: string; src?: string }>>;
     const rows: Array<Record<string, unknown>> = [];
@@ -850,15 +854,52 @@ export function createGatewayServer(cfg: GatewayConfig) {
   });
 
   app.get('/api/ai/status', (_req, res) => {
-    const t = aiTarget(aiEnv());
-    res.json({ ok: true, model: AI_MODEL, provider: t.base });
+    res.json({ ok: true, ...aiStatus(aiEnv()) });
   });
 
   app.get('/api/ai/test', async (req, res) => {
     const prompt = String(req.query.prompt || 'Reply with exactly: OK').slice(0, 500);
-    const out = await jarvisRespond(aiEnv(), prompt, 200);
-    if (out.ok) res.json({ ok: true, model: out.model, provider: out.provider, reply: out.reply });
-    else res.status(out.status || 502).json({ ok: false, model: out.model, provider: out.provider, status: out.status, error: out.error });
+    const role = String(req.query.role || '').trim().toLowerCase();
+    const env = aiEnv();
+    if (role) {
+      if (role !== 'chat' && role !== 'fast' && role !== 'fallback') {
+        res.status(400).json({ ok: false, error: 'role must be chat, fast or fallback' });
+        return;
+      }
+      const out = await aiTestProvider(env, role, prompt, { timeoutMs: 20000 });
+      const payload = {
+        ok: out.ok,
+        results: [out],
+        role: out.role,
+        model: out.model,
+        provider: out.provider,
+        attempts: out.attempts ?? [],
+      };
+      if (out.ok) res.json({ ...payload, reply: out.reply });
+      else res.status(out.status || 502).json({ ...payload, status: out.status, error: out.error });
+      return;
+    }
+    const tested = await aiTestAll(env, prompt, { timeoutMs: 20000 });
+    const first = tested.results[0];
+    const okResults = tested.results.filter((r) => r.ok);
+    if (okResults.length) {
+      res.json({
+        ok: tested.ok,
+        results: tested.results,
+        model: first?.model ?? AI_MODEL,
+        provider: first?.provider ?? aiTarget(env).base,
+        reply: okResults[0].reply,
+      });
+      return;
+    }
+    res.status(first?.status || 502).json({
+      ok: false,
+      results: tested.results,
+      model: first?.model ?? AI_MODEL,
+      provider: first?.provider ?? aiTarget(env).base,
+      status: first?.status || 502,
+      error: first?.error || 'AI request failed',
+    });
   });
 
   const aiVizChat = async (body: AiRequest, task: 'chart' | 'mindmap'): Promise<{ status: number; body: Record<string, unknown> }> => {
@@ -931,6 +972,7 @@ export function createGatewayServer(cfg: GatewayConfig) {
   app.post('/api/ai/chat', async (req, res) => {
     const body = (req.body || {}) as AiRequest;
     const rawTask = String(body.task || 'chat').toLowerCase();
+    const role = aiRoleForTask(rawTask);
     if (rawTask === 'chart' || rawTask === 'mindmap') {
       const viz = await aiVizChat(body, rawTask);
       res.status(viz.status).json(viz.body);
@@ -970,7 +1012,7 @@ export function createGatewayServer(cfg: GatewayConfig) {
         if (!closed) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
       };
       try {
-        const out = await jarvisRespondStream(aiEnv(), input, maxTokens, (d) => send('delta', { text: d }));
+        const out = await jarvisRespondStream(aiEnv(), input, maxTokens, (d) => send('delta', { text: d }), role);
         if (out.ok) send('done', { ok: true, model: out.model, provider: out.provider, reply: out.reply, followups });
         else send('error', { ok: false, model: out.model, provider: out.provider, status: out.status, error: out.error || 'AI request failed' });
       } catch (e) {
@@ -985,7 +1027,7 @@ export function createGatewayServer(cfg: GatewayConfig) {
       res.end();
       return;
     }
-    const out = await jarvisRespond(aiEnv(), input, maxTokens);
+    const out = await jarvisRespond(aiEnv(), input, maxTokens, role);
     if (out.ok) res.json({ ok: true, model: out.model, provider: out.provider, reply: out.reply, followups });
     else res.status(out.status || 502).json({ ok: false, model: out.model, provider: out.provider, status: out.status, error: out.error });
   });

@@ -12,7 +12,7 @@
 | `ALX_NEWSAPI_KEY` | خبرهای آلومینیوم و آلومینا | https://newsapi.org/register | رایگان، ۱۰۰ درخواست در روز، فقط برای توسعه. |
 | `ALX_NAVASAN_KEY` | نرخ دلار بازار آزاد و حواله | https://t.me/navasan_contact_bot | رایگان، حدود ۱۲۰ درخواست در ماه. باید در ربات تلگرام ثبت‌نام کنید. |
 | `ALX_GATEWAY_TOKEN` | قفل داخلی درگاه برای داشبورد و REST | خودتان می‌سازید | یک رشتهٔ تصادفی طولانی. فروشنده ندارد. |
-| `ALX_JARVIS_KEY` | دستیار هوشمند، ترجمه و تحلیل خبر و تحلیل بازار (`/api/ai/chat` و `/api/ai/test`) | https://jarvisai.to | فقط Responses API با `stream: true`. مدل اصلی `gpt-6-astra` و در صورت خطای مدل، جایگزین `gpt-6.1-sol`. |
+| `ALX_JARVIS_KEY` | میان‌بر قدیمی برای نقش `fallback` (دستیار هوشمند، ترجمه و تحلیل خبر) | https://jarvisai.to | اگر `ALX_AI_FALLBACK_API_KEY` و `ALX_AI_FALLBACK_MODEL` خالی باشند، این کلید نقش fallback را با `gpt-6-astra` و Responses API پر می‌کند. |
 | `TAVILY_API_KEY` | جست‌وجوی وب و استخراج متن با Tavily (خبر، شاخص‌ها، داده‌های شکاف پلتفرم) | https://app.tavily.com | کلید با `tvly-` شروع می‌شود. |
 | `FIRECRAWL_API_KEY` | جست‌وجو و استخراج صفحه با Firecrawl (خبر، قیمت شرکت‌ها، متن کامل منابع) | https://www.firecrawl.dev/app | کلید با `fc-` شروع می‌شود. |
 
@@ -82,7 +82,25 @@
 
 `node scripts/update-china-prices.mjs` از همین دو کلید در `.env` یا Secrets استفاده می‌کند و `src/china-prices-data.ts` را می‌سازد.
 
-## ۶. جای نام متغیرها در کد
+## ۶. پیکربندی چندسرویسی هوش مصنوعی
+
+هوش مصنوعی سه نقش دارد. برای هر نقش، آدرس، کلید و مدل را جدا در Secrets بگذارید. کلیدها فقط در سرور خوانده می‌شوند و به مرورگر نمی‌روند.
+
+| نقش | متغیرها | نوع API (پیش‌فرض) | ترکیب پیشنهادی |
+| --- | --- | --- | --- |
+| `chat` | `ALX_AI_CHAT_BASE_URL`، `ALX_AI_CHAT_API_KEY`، `ALX_AI_CHAT_MODEL`، `ALX_AI_CHAT_API` | `chat` | FreeAIAPikey با مدل `openai/gpt-6-sol` |
+| `fast` | `ALX_AI_FAST_BASE_URL`، `ALX_AI_FAST_API_KEY`، `ALX_AI_FAST_MODEL`، `ALX_AI_FAST_API` | `chat` | Novita یا Asari با مدل `deepseek/deepseek-v4.1-flash-1214` |
+| `fallback` | `ALX_AI_FALLBACK_BASE_URL`، `ALX_AI_FALLBACK_API_KEY`، `ALX_AI_FALLBACK_MODEL`، `ALX_AI_FALLBACK_API` | `responses` | Jarvis با مدل `gpt-6-astra` (فقط Responses API با stream) |
+
+- `ALX_AI_<ROLE>_API` دو مقدار دارد: `chat` برای Chat Completions و `responses` برای Responses API. اگر خالی باشد، نقش `chat` و `fast` روی `chat` و نقش `fallback` روی `responses` می‌ماند.
+- نقش `fallback` با `ALX_JARVIS_KEY` هم کار می‌کند: آدرس Jarvis و مدل `gpt-6-astra` خودکار پر می‌شوند.
+- زنجیره: `chat` اول امتحان می‌شود و بعد `fallback`. `fast` (ترجمه و توضیح یک شاخص) اول امتحان می‌شود و بعد `fallback`. نمودار، نقشه ذهنی، خبر و تحلیل بازار از نقش `chat` می‌روند.
+- خطای 429 یا 5xx یک بار روی همان سرویس تکرار می‌شود. خطای 402 یا 403 مستقیم به سرویس بعدی زنجیره می‌رود. اگر پاسخی به کاربر stream شد و بعد خطا رخ داد، زنجیره عوض نمی‌شود.
+- اگر هیچ نقشی تنظیم نشده باشد، برنامه مثل قبل از کلاینت پیش‌فرض و مدل `gpt-4.1-mini` استفاده می‌کند.
+- `GET /api/ai/status` نقش‌ها و مدل‌ها را بدون کلید نشان می‌دهد.
+- `GET /api/ai/test` هر سرویس تنظیم‌شده را جدا تست می‌کند و نتیجه هر کدام را در `results` می‌دهد. با `?role=chat` یا `?role=fast` یا `?role=fallback` فقط یک نقش تست می‌شود.
+
+## ۷. جای نام متغیرها در کد
 
 - `.env.example` — فهرست نام‌ها برای اجرای محلی
 - `config.yaml` — بخش `adapters` (MetalCharts، Navasan)
