@@ -13,6 +13,7 @@
 | `ALX_NAVASAN_KEY` | نرخ دلار بازار آزاد و حواله | https://t.me/navasan_contact_bot | رایگان، حدود ۱۲۰ درخواست در ماه. باید در ربات تلگرام ثبت‌نام کنید. |
 | `ALX_GATEWAY_TOKEN` | قفل داخلی درگاه برای داشبورد و REST | خودتان می‌سازید | یک رشتهٔ تصادفی طولانی. فروشنده ندارد. |
 | `ALX_JARVIS_KEY` | میان‌بر قدیمی برای نقش `fallback` (دستیار هوشمند، ترجمه و تحلیل خبر) | https://jarvisai.to | اگر `ALX_AI_FALLBACK_API_KEY` و `ALX_AI_FALLBACK_MODEL` خالی باشند، این کلید نقش fallback را با `gpt-6-astra` و Responses API پر می‌کند. |
+| `BANSOS_API_KEY` | ارائه‌دهندهٔ سازگار با OpenAI برای نقش `chat` (چت، نمودار، نقشه ذهنی، تحلیل بازار و خبر) | https://bansos.gratis/v1 | آدرس `https://bansos.gratis/v1` و مدل پیش‌فرض `gpt-6.2-sol` خودکار پر می‌شوند. برای مدل دیگر از فهرست این سرویس، `ALX_AI_CHAT_MODEL` را بگذارید. کلید فقط به همین میزبان فرستاده می‌شود. |
 | `TAVILY_API_KEY` | جست‌وجوی وب و استخراج متن با Tavily (خبر، شاخص‌ها، داده‌های شکاف پلتفرم) | https://app.tavily.com | کلید با `tvly-` شروع می‌شود. |
 | `FIRECRAWL_API_KEY` | جست‌وجو و استخراج صفحه با Firecrawl (خبر، قیمت شرکت‌ها، متن کامل منابع) | https://www.firecrawl.dev/app | کلید با `fc-` شروع می‌شود. |
 
@@ -94,6 +95,7 @@
 
 - `ALX_AI_<ROLE>_API` دو مقدار دارد: `chat` برای Chat Completions و `responses` برای Responses API. اگر خالی باشد، نقش `chat` و `fast` روی `chat` و نقش `fallback` روی `responses` می‌ماند.
 - نقش `fallback` با `ALX_JARVIS_KEY` هم کار می‌کند: آدرس Jarvis و مدل `gpt-6-astra` خودکار پر می‌شوند.
+- نقش `chat` با `BANSOS_API_KEY` هم کار می‌کند: آدرس `https://bansos.gratis/v1` و مدل `gpt-6.2-sol` خودکار پر می‌شوند (API از نوع `chat`). اگر `ALX_AI_CHAT_API_KEY` تنظیم شده باشد، آن اولویت دارد. برای مدل دیگر، `ALX_AI_CHAT_MODEL` را بگذارید.
 - زنجیره: `chat` اول امتحان می‌شود و بعد `fallback`. `fast` (ترجمه و توضیح یک شاخص) اول امتحان می‌شود و بعد `fallback`. نمودار، نقشه ذهنی، خبر و تحلیل بازار از نقش `chat` می‌روند.
 - خطای 429 یا 5xx یک بار روی همان سرویس تکرار می‌شود. خطای 402 یا 403 مستقیم به سرویس بعدی زنجیره می‌رود. اگر پاسخی به کاربر stream شد و بعد خطا رخ داد، زنجیره عوض نمی‌شود.
 - اگر هیچ نقشی تنظیم نشده باشد، برنامه مثل قبل از کلاینت پیش‌فرض و مدل `gpt-4.1-mini` استفاده می‌کند.

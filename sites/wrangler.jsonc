@@ -1,0 +1,10 @@
+{
+  "name": "xmarket3-local",
+  "compatibility_date": "2026-01-01",
+  "main": "dist/worker.mjs",
+  "assets": {
+    "directory": "../public",
+    "binding": "ASSETS",
+    "not_found_handling": "none"
+  }
+}

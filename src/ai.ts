@@ -58,6 +58,12 @@ const ROLE_VARS: Record<AiRole, { base: string; key: string; model: string; api:
 const JARVIS_BASE_URL = 'https://jarvisai.to/v1';
 const JARVIS_MODEL = 'gpt-6-astra';
 
+// bansos.gratis is OpenAI-compatible (Chat Completions). Its key is read only from BANSOS_API_KEY
+// and is sent only to the bansos.gratis host. ALX_AI_CHAT_MODEL can pick another model from its list.
+const BANSOS_KEY_VAR = 'BANSOS_API_KEY';
+const BANSOS_BASE_URL = 'https://bansos.gratis/v1';
+const BANSOS_MODEL = 'gpt-6.2-sol';
+
 function envValue(env: AiEnv, name: string): string {
   const v = env[name];
   return typeof v === 'string' ? v.trim() : '';
@@ -91,6 +97,15 @@ export function resolveAiProvider(env: AiEnv, role: AiRole): AiProvider | null {
       apiKey = legacyKey;
       if (!baseUrl) baseUrl = JARVIS_BASE_URL;
       if (!model) model = JARVIS_MODEL;
+    }
+  }
+  // BANSOS_API_KEY alone fills the chat role with bansos.gratis. The role key wins when it is set.
+  if (role === 'chat' && !apiKey) {
+    const bansosKey = envValue(env, BANSOS_KEY_VAR);
+    if (bansosKey) {
+      apiKey = bansosKey;
+      baseUrl = BANSOS_BASE_URL;
+      if (!model) model = BANSOS_MODEL;
     }
   }
   if (!apiKey || !model) return null;
@@ -131,9 +146,10 @@ export function aiProviderStatuses(env: AiEnv): AiProviderStatus[] {
     const names = ROLE_VARS[role];
     const provider = resolveAiProvider(env, role);
     const alias = role === 'fallback' && !!envValue(env, 'ALX_JARVIS_KEY');
+    const bansos = role === 'chat' && !!envValue(env, BANSOS_KEY_VAR);
     const missing: string[] = [];
-    if (!envValue(env, names.key) && !alias) missing.push(names.key);
-    if (!envValue(env, names.model) && !alias) missing.push(names.model);
+    if (!envValue(env, names.key) && !alias && !bansos) missing.push(names.key);
+    if (!envValue(env, names.model) && !alias && !bansos) missing.push(names.model);
     return {
       role,
       configured: !!provider,
