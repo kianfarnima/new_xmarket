@@ -3,6 +3,7 @@
 // REST API. Live feeds, AI chat and the database stay on the Node gateway.
 
 import { reference } from '../src/cognitive/reference.ts';
+import { newsSnapshot, checkedSnapshot } from '../src/cognitive/news-data.ts';
 import { analyze, findings, type History, type Snapshot, type SymbolId } from '../src/cognitive/model.ts';
 import { InsightEngine, MemoryForecastStore } from '../src/analysis/engine.ts';
 import { ANALYSIS_ROUTES, handleAnalysis } from '../src/analysis/http.ts';
@@ -54,9 +55,9 @@ const ROUTES: Partial<Record<SymbolId, string>> = {
 };
 
 const history = reference as History;
-const snapshot: Snapshot = { history, news: [], issues: [], routes: ROUTES, checked: null };
+const snapshot: Snapshot = { history, news: newsSnapshot, issues: [], routes: ROUTES, checked: checkedSnapshot };
 const ADAPTERS = {
-  archive: { state: 'ok', msg: 'داده مرجع ثابت ۲۷ دسامبر ۲۰۲۶', count: Object.keys(history).length, last: null },
+  archive: { state: 'ok', msg: 'داده مرجع ثابت ' + new Date(checkedSnapshot).toLocaleDateString('fa-IR', { timeZone: 'Asia/Tehran' }), count: Object.keys(history).length, last: checkedSnapshot },
 };
 
 const meta: Record<string, InstrumentMeta> = {};
