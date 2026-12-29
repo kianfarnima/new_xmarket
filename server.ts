@@ -729,6 +729,11 @@ export function createGatewayServer(cfg: GatewayConfig) {
   app.get('/api/china-prices', (_req, res) => {
     res.json(chinaPricesPayload());
   });
+  app.get('/api/china-prices/health', (_req, res) => {
+    const p = chinaPricesPayload();
+    const ageDays = Math.floor((Date.now() - new Date(p.generatedAt).getTime()) / 86400000);
+    res.json({ ok: ageDays <= 3, generatedAt: p.generatedAt, ageDays, stale: ageDays > 3, verifiedRows: p.summary.verifiedRows, companiesVerified: p.summary.companiesVerified, companiesChecked: p.summary.companiesChecked, sourceDomains: p.summary.sourceDomains });
+  });
 
   // ---- web research (Tavily + Firecrawl) ----
   const webIntelEnv = () => ({

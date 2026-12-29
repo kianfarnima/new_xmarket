@@ -162,7 +162,7 @@ function ymd(year, month, day) {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-function parseChalcoQuote(md) {
+export function parseChalcoQuote(md) {
   const tm = /中国铝业(\d{4})年(\d{1,2})月(\d{1,2})日产品报价/.exec(md);
   const al = /\|\s*铝锭\s*\|\s*AL99\.70\s*\|\s*现货\s*\|\s*([\d,]+)\s*\|\s*([\d,]+)\s*\|\s*([\d,]+)\s*\|\s*([\d,]+)\s*\|/.exec(md);
   const ao = /\|\s*氧化铝\s*\|\s*现货\s*\|\s*([\d,]+)\s*\|\s*([\d,]+)\s*\|\s*([\d,]+)\s*\|\s*([\d,]+)\s*\|\s*([\d,]+)\s*\|/.exec(md);
@@ -174,7 +174,7 @@ function parseChalcoQuote(md) {
   };
 }
 
-function parseAluSeek(md, name) {
+export function parseAluSeek(md, name) {
   const line = md
     .split('\n')
     .find((l) => l.startsWith('|') && (l.includes(`| [${name}]`) || l.trim().startsWith(`| ${name} |`)));
@@ -187,7 +187,7 @@ function parseAluSeek(md, name) {
   return { value: num(cells[unitIdx - 2]), date, unit: cells[unitIdx] };
 }
 
-function parseWorthwill(md) {
+export function parseWorthwill(md) {
   for (const line of md.split('\n')) {
     const cells = line.split('|').map((c) => c.trim());
     if (cells.length < 7 || !/^\d{4}-\d{2}-\d{2}$/.test(cells[1] || '')) continue;
@@ -202,7 +202,7 @@ function parseWorthwill(md) {
   return null;
 }
 
-function parseHongqiaoLvdingjia(md) {
+export function parseHongqiaoLvdingjia(md) {
   const m = /(\d{1,2})月(\d{1,2})日宏桥铝锭(\d+)~(\d+)均价(\d+)/.exec(md) || /宏桥铝锭(\d+)~(\d+)均价(\d+)/.exec(md);
   if (!m) return null;
   if (m.length >= 6) return { date: ymd(2026, m[1], m[2]), value: num(m[5]) };
@@ -210,13 +210,13 @@ function parseHongqiaoLvdingjia(md) {
   return { date: dm ? ymd(2026, dm[1], dm[2]) : null, value: num(m[3]) };
 }
 
-function parseSmmAluminaNews(md) {
+export function parseSmmAluminaNews(md) {
   const m = /On December (\d{1,2}), the SMM Alumina Index stood at ([\d,.]+) yuan\/ton/.exec(md);
   if (!m) return null;
   return { date: ymd(2026, 12, m[1]), value: num(m[2]) };
 }
 
-function parseChalcoReference(md) {
+export function parseChalcoReference(md) {
   const lme = /LME Official Settlement\s+([\d,]+)[\s\S]{0,200}?Aluminum Price · ([A-Z][a-z]{2} \d{1,2}, \d{4})/.exec(md);
   const smm = /SMM A00 Spot\s+([\d,]+)[\s\S]{0,200}?Aluminum Price · ([A-Z][a-z]{2} \d{1,2}, \d{4})/.exec(md);
   const parseDate = (s) => {
@@ -229,7 +229,7 @@ function parseChalcoReference(md) {
   };
 }
 
-function parseWorldalShfe(md, section) {
+export function parseWorldalShfe(md, section) {
   const dateMatch = /SHFE Metals Close Price For ([A-Z][a-z]+ \d{1,2}, \d{4})/.exec(md);
   if (!dateMatch) return null;
   const d = new Date(`${dateMatch[1]} UTC`);
@@ -288,7 +288,7 @@ async function cnalArticle(kind, titleNeedle) {
   throw lastErr || new Error('cnal fetch failed');
 }
 
-function parseCnalChalco(html) {
+export function parseCnalChalco(html) {
   const t = stripHtml(html);
   const dm = /报价时间：(\d{4}-\d{2}-\d{2})/.exec(t);
   const al = /铝锭\s*AL99\.70\s*现货\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)/.exec(t);
@@ -301,7 +301,7 @@ function parseCnalChalco(html) {
   };
 }
 
-function parseCnalHongqiao(html) {
+export function parseCnalHongqiao(html) {
   const t = stripHtml(html);
   const dm = /中国宏桥集团(\d{4})年(\d{1,2})月(\d{1,2})\s*日\s*产品报价/.exec(t);
   const pm = /A00铝\s+([\d,]+)\s+([\d,]+)/.exec(t);
@@ -309,7 +309,7 @@ function parseCnalHongqiao(html) {
   return { date: ymd(dm[1], dm[2], dm[3]), value: num(pm[1]) };
 }
 
-function parseCnalBaotai(html) {
+export function parseCnalBaotai(html) {
   const t = stripHtml(html);
   const dm = /(\d{4}-\d{2}-\d{2})\s+\d{2}:\d{2}:\d{2}/.exec(t);
   if (!dm) return null;
@@ -333,7 +333,7 @@ function parseCnalBaotai(html) {
   return { date: dm[1], items };
 }
 
-function parseBaotaiOfficial(md) {
+export function parseBaotaiOfficial(md) {
   const lines = md.split('\n').map((s) => s.trim()).filter(Boolean);
   const items = {};
   for (let i = 4; i < lines.length; i++) {
@@ -346,7 +346,7 @@ function parseBaotaiOfficial(md) {
   return items;
 }
 
-function parseLvdingjiaBaotai(md) {
+export function parseLvdingjiaBaotai(md) {
   const dm = /【大沥铝材网】(\d{1,2})月(\d{1,2})日([^\n]+)/.exec(md);
   if (!dm) return null;
   const mo = Number(dm[1]), day = Number(dm[2]);
@@ -406,7 +406,7 @@ function makeSource(url, value, date, extra = {}) {
 
 // A value is verified only when at least two distinct source domains report it on the same
 // date (or within one calendar day) and the numbers agree within a 0.5% tolerance.
-function verify(label, unit, sources, tolerancePct = 0.5) {
+export function verify(label, unit, sources, tolerancePct = 0.5) {
   const clean = sources.filter((s) => s && Number.isFinite(s.value) && s.value > 0 && s.date);
   const unique = [];
   const seen = new Set();
@@ -416,9 +416,28 @@ function verify(label, unit, sources, tolerancePct = 0.5) {
     unique.push(s);
   }
   if (unique.length < 2) return { verified: false, label, unit, sources: unique };
-  const dated = [...unique].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const latest = dated[0];
-  const peers = dated.filter((s) => Math.abs(Date.parse(s.date) - Date.parse(latest.date)) <= 86400_000);
+  // Group sources by exact date; only compare like-for-like dates so that a price move
+  // between consecutive trading days does not break verification.
+  const byDate = new Map();
+  for (const s of unique) {
+    if (!byDate.has(s.date)) byDate.set(s.date, []);
+    byDate.get(s.date).push(s);
+  }
+  const candidateDates = [...byDate.keys()].sort().reverse();
+  let chosenDate = null;
+  for (const d of candidateDates) {
+    if (byDate.get(d).length >= 2) { chosenDate = d; break; }
+  }
+  let latest, peers;
+  if (chosenDate) {
+    latest = byDate.get(chosenDate)[0];
+    peers = byDate.get(chosenDate);
+  } else {
+    // Fall back to within-one-day tolerance for sparse sources.
+    const dated = [...unique].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    latest = dated[0];
+    peers = dated.filter((s) => Math.abs(Date.parse(s.date) - Date.parse(latest.date)) <= 86400_000);
+  }
   const agreeing = peers.filter((s) => (Math.abs(s.value - latest.value) / latest.value) * 100 <= tolerancePct);
   if (agreeing.length < 2) return { verified: false, label, unit, sources: unique };
   return {
@@ -967,7 +986,9 @@ async function main() {
   console.log(`\nDone: ${rows.length} verified rows, ${payload.summary.companiesVerified} companies, ${payload.summary.sourceDomains} source domains.`);
 }
 
-main().catch((e) => {
-  console.error('FAILED:', e);
-  process.exit(1);
-});
+if (process.env.CHINA_PRICES_TEST !== '1') {
+  main().catch((e) => {
+    console.error('FAILED:', e);
+    process.exit(1);
+  });
+}

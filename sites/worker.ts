@@ -175,6 +175,11 @@ async function handleApi(request: Request, url: URL, env: Env): Promise<Response
     return json(focusPayload(hub as never, {}));
   }
   if (path === '/api/china-prices') return json(chinaPricesPayload());
+  if (path === '/api/china-prices/health') {
+    const p = chinaPricesPayload();
+    const ageDays = Math.floor((Date.now() - new Date(p.generatedAt).getTime()) / 86400000);
+    return json({ ok: ageDays <= 3, generatedAt: p.generatedAt, ageDays, stale: ageDays > 3, verifiedRows: p.summary.verifiedRows, companiesVerified: p.summary.companiesVerified, companiesChecked: p.summary.companiesChecked, sourceDomains: p.summary.sourceDomains, thresholdAlerts: p.rows.filter((r) => r.value != null && r.sources.some((s) => !s.agrees)).length });
+  }
   if (path === '/api/ai/status') {
     // Same role report as the Node gateway: names, models and hosts only, never keys.
     return json({ ok: true, ...aiStatus(env as unknown as AiEnv) });
