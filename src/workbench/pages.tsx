@@ -1,5 +1,5 @@
-import {useState,useEffect,useRef,type FormEvent} from 'react'
-import {Sparkles,Play,SendHorizontal,Check,Trash2,ArrowUpLeft,FileDown,TriangleAlert,MessagesSquare,ExternalLink,BrainCircuit,Database,ChevronDown,Plus} from 'lucide-react'
+import {useState,useEffect,useRef} from 'react'
+import {Sparkles,Play,SendHorizontal,Check,ArrowUpLeft,FileDown,TriangleAlert,MessagesSquare,ExternalLink,BrainCircuit,Database,ChevronDown,Plus} from 'lucide-react'
 import {analyze,instruments,symbols,fmt,digits,findings,age,type Market,type SymbolId,type Snapshot} from '../cognitive/model.ts'
 import {dateLabel,Change,Orb} from './charts.js'
 export type Run={snapshot:Snapshot,id:number|null,memo:string|null,saved:boolean}
@@ -77,48 +77,6 @@ export function Connections({run,compact=false}:{run:Run,compact?:boolean}){
  {!compact&&<><h3>آخرین وضعیت دریافت</h3><p className="prose">{s.checked?new Date(s.checked).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'}):'آرشیو مرجع گردآوری‌شده در ۲۷ دسامبر ۲۰۲۶'} · {s.issues.length?'اختلال و احتمال استفاده از آرشیو در '+s.issues.join('، '):s.checked?'بدون خطای گزارش‌شده':'هنوز بررسی نشده'}</p>
  <a href="/terminal.html" className="btn">اتصالات ترمینال تخصصی<ArrowUpLeft/></a></>}
  </section>
-}
-type Offer={id:number,supplier:string,fob:number,freight:number,quantity:number,expiry:string}
-export function Procurement({m}:{m:Market}){
- const [list,set]=useState<Offer[]>([]),[error,fail]=useState(''),[busy,wait]=useState(false)
- const [params,edit]=useState([1.92,0,0,0])
- const [ratio,conversion,extra,premium]=params
- useEffect(()=>{api('/offers').then(set).catch(()=>fail('دریافت پیشنهادها ممکن نشد.'))},[])
- async function add(e:FormEvent<HTMLFormElement>){
-  e.preventDefault()
-  const form=e.currentTarget,x=Object.fromEntries(new FormData(form))
-  wait(true);fail('')
-  try{const item=await api('/offers',{...x,fob:Number(x.fob),freight:Number(x.freight),quantity:Number(x.quantity)})
-   set(old=>[item,...old]);form.reset()
-  }catch{fail('ثبت انجام نشد. مقادیر و اتصال را بررسی کنید.')}finally{wait(false)}
- }
- async function remove(o:Offer){
-  if(!confirm('حذف پیشنهاد '+o.supplier+'؟'))return
-  try{await api('/offers/'+o.id,{},'DELETE');set(old=>old.filter(x=>x.id!==o.id))}catch{fail('حذف انجام نشد.')}
- }
- const cash=m.LME_CASH.spot,ref=m.SHFE_AO.spot/1.13/m.USDCNY.spot
- const valid=params.every((p,i)=>Number.isFinite(p)&&(i===3||p>=0))&&ratio>0
- return <div className="stack"><div className="split">
- <section className="box pad"><h2>پیشنهاد خرید آلومینا از چین</h2><form className="fields" onSubmit={add}>
- <label>تأمین‌کننده<input name="supplier" maxLength={80} required/></label>
- <label>حجم آلومینا (تن)<input type="number" min=".01" step=".01" name="quantity" required/></label>
- <label>قیمت FOB (دلار بر تن)<input type="number" min=".01" step=".01" name="fob" required/></label>
- <label>کرایه و بیمه تا ایران (دلار بر تن)<input type="number" min="0" step=".01" name="freight" required/></label>
- <label>اعتبار پیشنهاد تا<input type="date" name="expiry" required/></label><button disabled={busy} className="btn primary"><Plus/>ثبت پیشنهاد</button></form>
- {error&&<p className="warn">{error}</p>}
- <p className="note">قیمت مرجع تقریبی شانگهای با فرض حذف ۱۳٪ مالیات و تبدیل با نرخ ECB برابر {fmt(ref)} دلار به ازای هر تن است. این برآورد جایگزین پیشنهاد صادراتی نیست. تاریخ آلومینا {dateLabel(m.SHFE_AO.date)} و ارز {dateLabel(m.USDCNY.date)} است.</p></section>
- <section className="box pad"><h2>مفروضات تولید در ایران</h2><div className="fields one">
- {['تن آلومینا برای یک تن فلز','هزینه تبدیل و انرژی','سایر هزینه‌های تولید و فروش','پریمیوم یا تخفیف فروش'].map((l,i)=><label key={i}>{l}<input type="number" step="any" defaultValue={params[i]} onChange={e=>edit(params.map((p,j)=>i===j?e.target.valueAsNumber:p))}/></label>)}</div>
- <p className="note">هزینه‌ها و پریمیوم به دلار برای هر تن فلز وارد می‌شوند. مقادیر اولیه فرضی و موقت هستند.</p></section></div>
- <section className="box pad"><h2>مقایسه پیشنهادها با فروش نقدی لندن</h2>
- <p className="prose">مرجع فروش {fmt(cash)} دلار بر تن · {dateLabel(m.LME_CASH.date,true)} · حاشیه سناریویی پیش از هزینه‌های ثبت‌نشده و مالیات</p>
- {!valid&&<p className="warn">ضریب مصرف باید مثبت و هزینه‌ها غیرمنفی باشند.</p>}
- <div className="scroll"><table><thead><tr>{['فروشنده','حجم (تن)','تحویل هر تن خوراک','سربه‌سر LME','حاشیه هر تن فلز','با افت ۵٪ نقدی','اعتبار',''].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>
- {[...list].sort((a,b)=>Number(age(a.expiry)>0)-Number(age(b.expiry)>0)||a.fob+a.freight-b.fob-b.freight).map(o=>{
-   const landed=o.fob+o.freight,be=landed*ratio+conversion+extra-premium,margin=cash-be
-   return <tr key={o.id}><td>{o.supplier}</td><td>{o.quantity}</td><td>{fmt(landed)}</td><td>{valid?fmt(be):'—'}</td><td>{valid?fmt(margin):'—'}</td><td>{valid?fmt(margin-cash*.05):'—'}</td><td>{age(o.expiry)>0?'منقضی':dateLabel(o.expiry,true)}</td><td><button className="icon" onClick={()=>remove(o)} title="حذف پیشنهاد"><Trash2/></button></td></tr>
- })}</tbody></table></div>
- {!list.length&&<p className="note">اولین پیشنهاد خرید را برای محاسبه حاشیه ثبت کنید.</p>}</section></div>
 }
 export function Archive({download}:{download:(x:Run)=>void}){
  const [data,set]=useState<any>(null),[error,fail]=useState('')

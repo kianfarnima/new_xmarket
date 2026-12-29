@@ -25,6 +25,13 @@ jobs:
         run: |
           npm run build
           node scripts/build-sites.mjs
+      - name: Push snapshot to D1 (optional)
+        run: |
+          if [ -n "${{ secrets.XMARKET_SITE_URL }}" ]; then
+            curl -sS -X POST "${{ secrets.XMARKET_SITE_URL }}/api/china-prices/history" \
+              -H 'Content-Type: application/json' \
+              --data-binary @data/china-prices.json || true
+          fi
       - name: Commit and push
         run: |
           git config user.name "github-actions"

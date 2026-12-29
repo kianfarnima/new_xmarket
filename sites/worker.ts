@@ -23,6 +23,15 @@ interface Assets {
 
 interface Env {
   ASSETS: Assets;
+  // Optional Cloudflare D1 binding for China price history.
+  DB?: {
+    prepare: (sql: string) => {
+      bind: (...values: unknown[]) => { run: () => Promise<unknown>; all: () => Promise<{ results: unknown[] }>; first: () => Promise<unknown> };
+      run: () => Promise<unknown>;
+      all: () => Promise<{ results: unknown[] }>;
+      first: () => Promise<unknown>;
+    };
+  };
   // AI provider settings and keys arrive as Worker secrets or vars (string values).
   [name: string]: unknown;
 }
@@ -175,10 +184,53 @@ async function handleApi(request: Request, url: URL, env: Env): Promise<Response
     return json(focusPayload(hub as never, {}));
   }
   if (path === '/api/china-prices') return json(chinaPricesPayload());
+  if (path === '/api/metalchart/prices') {
+    const key = String(env.METALCHART_API_KEY ?? '');
+    if (!key) return json({ ok: false, error: 'METALCHART_API_KEY not set' }, 503);
+    try {
+      const r = await fetch('https://api.metalcharts.org/v1/prices', { headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' } });
+      if (!r.ok) return json({ ok: false, error: `upstream ${r.status}` }, r.status);
+      const j = (await r.json()) as { data?: unknown; timestamp?: string };
+      return json({ ok: true, data: j.data ?? j, timestamp: j.timestamp ?? null });
+    } catch (e) {
+      return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 502);
+    }
+  }
   if (path === '/api/china-prices/health') {
     const p = chinaPricesPayload();
     const ageDays = Math.floor((Date.now() - new Date(p.generatedAt).getTime()) / 86400000);
     return json({ ok: ageDays <= 3, generatedAt: p.generatedAt, ageDays, stale: ageDays > 3, verifiedRows: p.summary.verifiedRows, companiesVerified: p.summary.companiesVerified, companiesChecked: p.summary.companiesChecked, sourceDomains: p.summary.sourceDomains });
+  }
+
+  // D1-backed history of verified China price rows (optional; requires DB binding).
+  if (path === '/api/china-prices/history' && method === 'GET') {
+    const db = env.DB;
+    if (!db) return json({ ok: false, error: 'D1 binding not configured', rows: [] }, 503);
+    try {
+      await db.prepare('CREATE TABLE IF NOT EXISTS china_price_history (id INTEGER PRIMARY KEY AUTOINCREMENT, generated_at TEXT NOT NULL, row_id TEXT NOT NULL, company TEXT, product TEXT, value REAL, unit TEXT, date TEXT, verified_by INTEGER, created_at TEXT NOT NULL)').run();
+      const days = Number(url.searchParams.get('days') ?? 30);
+      const cutoff = new Date(Date.now() - (Number.isFinite(days) ? days : 30) * 86400000).toISOString();
+      const res = await db.prepare('SELECT generated_at, row_id, company, product, value, unit, date, verified_by FROM china_price_history WHERE generated_at >= ? ORDER BY generated_at ASC').bind(cutoff).all();
+      return json({ ok: true, rows: res.results ?? [] });
+    } catch (e) {
+      return json({ ok: false, error: e instanceof Error ? e.message : String(e), rows: [] }, 500);
+    }
+  }
+  if (path === '/api/china-prices/history' && method === 'POST') {
+    const db = env.DB;
+    if (!db) return json({ ok: false, error: 'D1 binding not configured' }, 503);
+    try {
+      const body = await request.json().catch(() => ({})) as { generatedAt?: string; rows?: Array<{ id: string; company: string; product: string; value: number | null; unit: string; date: string | null; verifiedBy: number }> };
+      await db.prepare('CREATE TABLE IF NOT EXISTS china_price_history (id INTEGER PRIMARY KEY AUTOINCREMENT, generated_at TEXT NOT NULL, row_id TEXT NOT NULL, company TEXT, product TEXT, value REAL, unit TEXT, date TEXT, verified_by INTEGER, created_at TEXT NOT NULL)').run();
+      const ga = body.generatedAt || new Date().toISOString();
+      const now = new Date().toISOString();
+      for (const r of body.rows ?? []) {
+        await db.prepare('INSERT INTO china_price_history (generated_at, row_id, company, product, value, unit, date, verified_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(ga, r.id, r.company, r.product, r.value, r.unit, r.date, r.verifiedBy, now).run();
+      }
+      return json({ ok: true, inserted: (body.rows ?? []).length });
+    } catch (e) {
+      return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 500);
+    }
   }
   if (path === '/api/ai/status') {
     // Same role report as the Node gateway: names, models and hosts only, never keys.
