@@ -6,6 +6,7 @@ import {reference} from '../cognitive/reference.ts'
 import {Chart,Flag,Change,Spark,Orb,dateLabel,save} from './charts.js'
 import {Agent,Assistant,Connections,Archive,api,type Run} from './pages.js'
 import {ChinaPrices} from './china-prices-view.tsx'
+import {MarketIndices} from './market-indices-view.tsx'
 import {DataGraph} from './insight.js'
 import './style.css'
 
@@ -129,6 +130,7 @@ function App(){
  {page==='agent'&&<Agent run={run} m={m} start={()=>load('agent')} busy={busy}/>}
  <div hidden={page!=='chat'}><Assistant run={run} visible={page==='chat'}/></div>
  {page==='supply'&&<ChinaPrices/>}
+ {page==='markets'&&<MarketIndices/>}
  {page==='sources'&&<Connections run={run}/>}
  {page==='archive'&&<Archive download={report}/>}
  </main>

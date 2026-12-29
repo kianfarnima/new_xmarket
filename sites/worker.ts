@@ -196,6 +196,46 @@ async function handleApi(request: Request, url: URL, env: Env): Promise<Response
       return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 502);
     }
   }
+
+  // D1-backed history of real-time market index snapshots.
+  if (path === '/api/market-indices/history' && method === 'GET') {
+    const db = env.DB;
+    if (!db) return json({ ok: false, error: 'D1 binding not configured', rows: [] }, 503);
+    try {
+      await db.prepare('CREATE TABLE IF NOT EXISTS market_index_history (id INTEGER PRIMARY KEY AUTOINCREMENT, generated_at TEXT NOT NULL, symbol TEXT NOT NULL, name TEXT, price REAL, currency TEXT, unit TEXT, change24h REAL, change_percent24h REAL, timestamp TEXT, created_at TEXT NOT NULL)').run();
+      const days = Number(url.searchParams.get('days') ?? 30);
+      const cutoff = new Date(Date.now() - (Number.isFinite(days) ? days : 30) * 86400000).toISOString();
+      const symbol = url.searchParams.get('symbol');
+      const sql = symbol
+        ? 'SELECT generated_at, symbol, name, price, currency, unit, change24h, change_percent24h, timestamp FROM market_index_history WHERE generated_at >= ? AND symbol = ? ORDER BY generated_at ASC'
+        : 'SELECT generated_at, symbol, name, price, currency, unit, change24h, change_percent24h, timestamp FROM market_index_history WHERE generated_at >= ? ORDER BY generated_at ASC';
+      const stmt = symbol ? db.prepare(sql).bind(cutoff, symbol) : db.prepare(sql).bind(cutoff);
+      const res = await stmt.all();
+      return json({ ok: true, rows: res.results ?? [] });
+    } catch (e) {
+      return json({ ok: false, error: e instanceof Error ? e.message : String(e), rows: [] }, 500);
+    }
+  }
+  if (path === '/api/market-indices/history' && method === 'POST') {
+    const db = env.DB;
+    if (!db) return json({ ok: false, error: 'D1 binding not configured' }, 503);
+    try {
+      const body = await request.json().catch(() => ({})) as { generatedAt?: string; rows?: Array<{ symbol: string; name?: string; price: number | null; currency?: string; unit?: string; change24h?: number | null; changePercent24h?: number | null; timestamp?: string | null }> };
+      await db.prepare('CREATE TABLE IF NOT EXISTS market_index_history (id INTEGER PRIMARY KEY AUTOINCREMENT, generated_at TEXT NOT NULL, symbol TEXT NOT NULL, name TEXT, price REAL, currency TEXT, unit TEXT, change24h REAL, change_percent24h REAL, timestamp TEXT, created_at TEXT NOT NULL)').run();
+      const ga = body.generatedAt || new Date().toISOString();
+      const now = new Date().toISOString();
+      let inserted = 0;
+      for (const r of body.rows ?? []) {
+        const exists = await db.prepare('SELECT 1 FROM market_index_history WHERE generated_at = ? AND symbol = ?').bind(ga, r.symbol).first();
+        if (exists) continue;
+        await db.prepare('INSERT INTO market_index_history (generated_at, symbol, name, price, currency, unit, change24h, change_percent24h, timestamp, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(ga, r.symbol, r.name ?? null, r.price, r.currency ?? null, r.unit ?? null, r.change24h ?? null, r.changePercent24h ?? null, r.timestamp ?? null, now).run();
+        inserted++;
+      }
+      return json({ ok: true, inserted });
+    } catch (e) {
+      return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 500);
+    }
+  }
   if (path === '/api/china-prices/health') {
     const p = chinaPricesPayload();
     const ageDays = Math.floor((Date.now() - new Date(p.generatedAt).getTime()) / 86400000);
