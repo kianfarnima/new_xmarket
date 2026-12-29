@@ -6,6 +6,7 @@ import {symbols,age,type News,type Snapshot,type Point,type SymbolId} from './mo
 export const initial:Snapshot={history:reference,news:[],issues:[],routes:{},checked:null}
 const rates='https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml'
 const rss='https://news.google.com/rss/search?q=aluminium+OR+alumina+when:7d&hl=en-US&gl=US&ceid=US:en'
+const metalchartsUrl='https://api.metalcharts.org/v1/prices'
 async function get(url:string,sina=false){
   const res=await fetch(url,{headers:sina?{Referer:'https://finance.sina.com.cn'}:{},signal:AbortSignal.timeout(7200)})
   if(!res.ok)throw Error('feed unavailable')
@@ -48,7 +49,7 @@ export async function collect(last=initial):Promise<Snapshot>{
       try {
         const data=WestmetallAdapter.parse(await get(url))
         const ids=['LME_CASH','LME_3M','LME_STOCK'] as const
-        ids.forEach((id,i)=>merge(id,data.map(r=>[r[0],Number(r[i+1])]),url))
+        ids.forEach((id,i)=>{try{merge(id,data.map(r=>[r[0],Number(r[i+1])]),url)}catch{}})
         return
       }catch{}
     }
@@ -77,7 +78,25 @@ export async function collect(last=initial):Promise<Snapshot>{
     }
     merge('USDCNY',points,rates)
   }
-  const [events]=await Promise.all([news().catch(()=>{issues.push('Google News');return last.news.filter(n=>age(n.date)<=7)}),london(),shanghai('AL'),shanghai('AO'),fx().catch(()=>issues.push('ECB'))])
+  async function lmeRealtime(){
+    const key=process.env.METALCHART_API_KEY||process.env.ALX_METALCHARTS_KEY||''
+    if(!key){issues.push('MetalCharts');return}
+    try{
+      const r=await fetch(metalchartsUrl,{headers:{Authorization:`Bearer ${key}`,Accept:'application/json'},signal:AbortSignal.timeout(15000)})
+      if(!r.ok)throw Error('HTTP '+r.status)
+      const j=await r.json() as {data?:Record<string,{price?:number;timestamp?:string}>;timestamp?:string}
+      const q=j?.data?.ALI
+      if(!q || typeof q.price!=='number' || !Number.isFinite(q.price)) throw Error('no ALI quote')
+      const date=new Date().toISOString().slice(0,10)
+      const val=Number(q.price.toFixed(4))
+      const arr=history['LME_3M'] as [string, number][]
+      const m=new Map(arr.map(([d,v])=>[d,v]))
+      m.set(date,val)
+      history['LME_3M']=Array.from(m.entries()).sort(([a],[b])=>a.localeCompare(b)) as [string, number][]
+      routes['LME_3M']=metalchartsUrl
+    }catch(e){issues.push('MetalCharts')}
+  }
+  const [events]=await Promise.all([news().catch(()=>{issues.push('Google News');return last.news.filter(n=>age(n.date)<=7)}),london(),shanghai('AL'),shanghai('AO'),fx().catch(()=>issues.push('ECB')),lmeRealtime()])
   for(const id of symbols)if(age(history[id].at(-1)![0])>5)issues.push(id+' قدیمی')
   return {history,routes,news:events,issues,checked:new Date().toISOString()}
 }
