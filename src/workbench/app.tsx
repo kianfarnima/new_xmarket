@@ -125,6 +125,7 @@ function App(){
  })}</div>
  <div className="split"><Chart snap={s} market={m} id={selected} choose={choose}/>{page==='home'?<Summary market={m}/>:<Connections run={run} compact/>}</div>
  <div className="split lower"><Watch s={s} m={m} select={select}/><Events s={s} m={m} all={page==='markets'}/></div>
+ {page==='home'&&<MarketIndices/>}
  </>}
  {page==='data'&&<DataGraph snap={s} market={m}/>}
  {page==='agent'&&<Agent run={run} m={m} start={()=>load('agent')} busy={busy}/>}
