@@ -1,3 +1,6 @@
+# Required repository secrets (Settings -> Secrets and variables -> Actions):
+#   TAVILY_API_KEY, FIRECRAWL_API_KEY
+# These must be added manually; they cannot be read from Freebuff project secrets.
 name: Refresh China prices
 on:
   schedule:

@@ -4,7 +4,7 @@ import {LayoutDashboard,ChartCandlestick,BrainCircuit,MessagesSquare,Factory,Che
 import {analyze,findings,fmt,digits,instruments,symbols,age,type Snapshot,type Market,type SymbolId,type News} from '../cognitive/model.ts'
 import {reference} from '../cognitive/reference.ts'
 import {Chart,Flag,Change,Spark,Orb,dateLabel,save} from './charts.js'
-import {Agent,Assistant,Procurement,Connections,Archive,api,type Run} from './pages.js'
+import {Agent,Assistant,Connections,Archive,api,type Run} from './pages.js'
 import {ChinaPrices} from './china-prices-view.tsx'
 import {DataGraph} from './insight.js'
 import './style.css'
@@ -128,7 +128,7 @@ function App(){
  {page==='data'&&<DataGraph snap={s} market={m}/>}
  {page==='agent'&&<Agent run={run} m={m} start={()=>load('agent')} busy={busy}/>}
  <div hidden={page!=='chat'}><Assistant run={run} visible={page==='chat'}/></div>
- {page==='supply'&&<><ChinaPrices/><Procurement m={m}/></>}
+ {page==='supply'&&<ChinaPrices/>}
  {page==='sources'&&<Connections run={run}/>}
  {page==='archive'&&<Archive download={report}/>}
  </main>
