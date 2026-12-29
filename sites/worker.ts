@@ -272,6 +272,19 @@ async function handleApi(request: Request, url: URL, env: Env): Promise<Response
       return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 500);
     }
   }
+  if (path === '/api/china-prices/history' && method === 'DELETE') {
+    const db = env.DB;
+    if (!db) return json({ ok: false, error: 'D1 binding not configured' }, 503);
+    try {
+      const rowId = url.searchParams.get('row_id');
+      if (!rowId) return json({ ok: false, error: 'row_id query param required' }, 400);
+      await db.prepare('CREATE TABLE IF NOT EXISTS china_price_history (id INTEGER PRIMARY KEY AUTOINCREMENT, generated_at TEXT NOT NULL, row_id TEXT NOT NULL, company TEXT, product TEXT, value REAL, unit TEXT, date TEXT, verified_by INTEGER, created_at TEXT NOT NULL)').run();
+      const res = await db.prepare('DELETE FROM china_price_history WHERE row_id = ?').bind(rowId).run();
+      return json({ ok: true, deleted: res.meta?.changes ?? 0 });
+    } catch (e) {
+      return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 500);
+    }
+  }
   if (path === '/api/ai/status') {
     // Same role report as the Node gateway: names, models and hosts only, never keys.
     return json({ ok: true, ...aiStatus(env as unknown as AiEnv) });
