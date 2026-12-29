@@ -67,6 +67,8 @@ function App(){
  const [page,setPage]=useState(current),[menu,show]=useState(''),[dark,theme]=useState(false)
  const [run,setRun]=useState<Run>({snapshot:bootstrap,memo:null,saved:false,id:null})
  const [busy,setBusy]=useState(''),[error,setError]=useState(''),[selected,choose]=useState<SymbolId>('LME_3M')
+ const [aliSpot,setAliSpot]=useState<{price:number;time:string}|null>(null)
+ useEffect(()=>{fetch('/api/metalchart/prices').then(r=>r.ok?r.json():null).then(d=>{const q=d?.data?.ALI;if(q)setAliSpot({price:q.price,time:q.timestamp||d.timestamp})}).catch(()=>{})},[])
  const s=run.snapshot,m=useMemo(()=>analyze(s),[s])
  async function load(mode:string){
    setBusy(mode);setError('')
@@ -114,15 +116,21 @@ function App(){
  </div></div>
  {(error||s.issues.length>0||symbols.some(id=>m[id].stale||m[id].jump))&&<a href="#sources" className="warn flex"><TriangleAlert size={18}/>{error||'بخشی از داده‌ها نیاز به بررسی دارند. جزئیات منابع'}<ChevronLeft size={15}/></a>}
  {dashboard&&<>
- <div className="cards">{symbols.slice(0,4).map(id=>{
-   const r=m[id],info=instruments[id]
-   return <button key={id} className="box price" onClick={()=>select(id)}>
-     <div className="asset"><Flag country={info[3]}/><span>{info[0]}<small>{info[1]}</small></span><small className="date">{dateLabel(r.date)}</small></div>
-     <div className="priceLine"><div><div className="priceValue en">{id==='LME_3M'?'$':id==='LME_STOCK'?'':'¥'}{fmt(r.spot,id==='LME_3M'?2:0)}{id==='LME_STOCK'&&<small> t</small>}</div>
-     <div className="movement"><Change value={r.day}/><small>روزانه</small></div></div>
-     <Spark points={s.history[id]} up={r.day>=0}/></div>
+ <div className="cards">
+   <button className="box price" onClick={()=>aliSpot&&select('LME_3M')}>
+     <div className="asset"><Flag country="cn"/><span>آلومینیوم (لحظه‌ای)<small>ALI · MetalCharts</small></span><small className="date">{aliSpot?new Date(aliSpot.time).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'}):'در حال دریافت…'}</small></div>
+     <div className="priceLine"><div><div className="priceValue en">${aliSpot?fmt(aliSpot.price,2):'—'}</div><div className="movement"><small>لحظه‌ای</small></div></div></div>
    </button>
- })}</div>
+   {(['SHFE_AL','LME_STOCK','LME_CASH'] as SymbolId[]).map(id=>{
+     const r=m[id],info=instruments[id]
+     return <button key={id} className="box price" onClick={()=>select(id)}>
+       <div className="asset"><Flag country={info[3]}/><span>{info[0]}<small>{info[1]}</small></span><small className="date">{dateLabel(r.date)} · تسویهٔ روزانه</small></div>
+       <div className="priceLine"><div><div className="priceValue en">{id==='LME_CASH'?'$':id==='LME_STOCK'?'':'¥'}{fmt(r.spot,id==='LME_CASH'?2:0)}{id==='LME_STOCK'&&<small> t</small>}</div>
+       <div className="movement"><Change value={r.day}/><small>روزانه</small></div></div>
+       <Spark points={s.history[id]} up={r.day>=0}/></div>
+     </button>
+   })}
+ </div>
  <div className="split"><Chart snap={s} market={m} id={selected} choose={choose}/>{page==='home'?<Summary market={m}/>:<Connections run={run} compact/>}</div>
  <div className="split lower"><Watch s={s} m={m} select={select}/><Events s={s} m={m} all={page==='markets'}/></div>
  {page==='home'&&<MarketIndices/>}
