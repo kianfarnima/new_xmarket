@@ -729,6 +729,25 @@ export function createGatewayServer(cfg: GatewayConfig) {
   app.get('/api/china-prices', (_req, res) => {
     res.json(chinaPricesPayload());
   });
+  app.get('/api/china-prices/health', (_req, res) => {
+    const p = chinaPricesPayload();
+    const ageDays = Math.floor((Date.now() - new Date(p.generatedAt).getTime()) / 86400000);
+    res.json({ ok: ageDays <= 3, generatedAt: p.generatedAt, ageDays, stale: ageDays > 3, verifiedRows: p.summary.verifiedRows, companiesVerified: p.summary.companiesVerified, companiesChecked: p.summary.companiesChecked, sourceDomains: p.summary.sourceDomains });
+  });
+
+  // MetalCharts real-time spot prices (aluminium index ALI and others).
+  app.get('/api/metalchart/prices', async (_req, res) => {
+    const key = process.env.METALCHART_API_KEY;
+    if (!key) return res.status(503).json({ ok: false, error: 'METALCHART_API_KEY not set' });
+    try {
+      const r = await fetch('https://api.metalcharts.org/v1/prices', { headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' } });
+      if (!r.ok) return res.status(r.status).json({ ok: false, error: `upstream ${r.status}` });
+      const j = await r.json();
+      res.json({ ok: true, data: j?.data ?? j, timestamp: j?.timestamp ?? null });
+    } catch (e) {
+      res.status(502).json({ ok: false, error: e instanceof Error ? e.message : String(e) });
+    }
+  });
 
   // ---- web research (Tavily + Firecrawl) ----
   const webIntelEnv = () => ({

@@ -1,0 +1,41 @@
+# Required repository secrets (Settings -> Secrets and variables -> Actions):
+#   TAVILY_API_KEY, FIRECRAWL_API_KEY
+# These must be added manually; they cannot be read from Freebuff project secrets.
+name: Refresh China prices
+on:
+  schedule:
+    - cron: '0 6 * * 1,4'
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - name: Update China prices
+        env:
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+        run: node scripts/update-china-prices.mjs
+      - name: Rebuild
+        run: |
+          npm run build
+          node scripts/build-sites.mjs
+      - name: Push snapshot to D1 (optional)
+        run: |
+          if [ -n "${{ secrets.XMARKET_SITE_URL }}" ]; then
+            curl -sS -X POST "${{ secrets.XMARKET_SITE_URL }}/api/china-prices/history" \
+              -H 'Content-Type: application/json' \
+              --data-binary @data/china-prices.json || true
+          fi
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add data/china-prices.json src/china-prices-data.ts
+          git diff --cached --quiet || git commit -m "chore: refresh China prices data"
+          git push

@@ -3,6 +3,7 @@
 // REST API. Live feeds, AI chat and the database stay on the Node gateway.
 
 import { reference } from '../src/cognitive/reference.ts';
+import { newsSnapshot, checkedSnapshot } from '../src/cognitive/news-data.ts';
 import { analyze, findings, type History, type Snapshot, type SymbolId } from '../src/cognitive/model.ts';
 import { InsightEngine, MemoryForecastStore } from '../src/analysis/engine.ts';
 import { ANALYSIS_ROUTES, handleAnalysis } from '../src/analysis/http.ts';
@@ -23,6 +24,15 @@ interface Assets {
 
 interface Env {
   ASSETS: Assets;
+  // Optional Cloudflare D1 binding for China price history.
+  DB?: {
+    prepare: (sql: string) => {
+      bind: (...values: unknown[]) => { run: () => Promise<unknown>; all: () => Promise<{ results: unknown[] }>; first: () => Promise<unknown> };
+      run: () => Promise<unknown>;
+      all: () => Promise<{ results: unknown[] }>;
+      first: () => Promise<unknown>;
+    };
+  };
   // AI provider settings and keys arrive as Worker secrets or vars (string values).
   [name: string]: unknown;
 }
@@ -45,9 +55,9 @@ const ROUTES: Partial<Record<SymbolId, string>> = {
 };
 
 const history = reference as History;
-const snapshot: Snapshot = { history, news: [], issues: [], routes: ROUTES, checked: null };
+const snapshot: Snapshot = { history, news: newsSnapshot, issues: [], routes: ROUTES, checked: checkedSnapshot };
 const ADAPTERS = {
-  archive: { state: 'ok', msg: 'داده مرجع ثابت ۲۷ دسامبر ۲۰۲۶', count: Object.keys(history).length, last: null },
+  archive: { state: 'ok', msg: 'داده مرجع ثابت ' + new Date(checkedSnapshot).toLocaleDateString('fa-IR', { timeZone: 'Asia/Tehran' }), count: Object.keys(history).length, last: checkedSnapshot },
 };
 
 const meta: Record<string, InstrumentMeta> = {};
@@ -175,6 +185,107 @@ async function handleApi(request: Request, url: URL, env: Env): Promise<Response
     return json(focusPayload(hub as never, {}));
   }
   if (path === '/api/china-prices') return json(chinaPricesPayload());
+  if (path === '/api/metalchart/prices') {
+    const key = String(env.METALCHART_API_KEY ?? '');
+    if (!key) return json({ ok: false, error: 'METALCHART_API_KEY not set' }, 503);
+    try {
+      const r = await fetch('https://api.metalcharts.org/v1/prices', { headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' } });
+      if (!r.ok) return json({ ok: false, error: `upstream ${r.status}` }, r.status);
+      const j = (await r.json()) as { data?: unknown; timestamp?: string };
+      return json({ ok: true, data: j.data ?? j, timestamp: j.timestamp ?? null });
+    } catch (e) {
+      return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 502);
+    }
+  }
+
+  // D1-backed history of real-time market index snapshots.
+  if (path === '/api/market-indices/history' && method === 'GET') {
+    const db = env.DB;
+    if (!db) return json({ ok: false, error: 'D1 binding not configured', rows: [] }, 503);
+    try {
+      await db.prepare('CREATE TABLE IF NOT EXISTS market_index_history (id INTEGER PRIMARY KEY AUTOINCREMENT, generated_at TEXT NOT NULL, symbol TEXT NOT NULL, name TEXT, price REAL, currency TEXT, unit TEXT, change24h REAL, change_percent24h REAL, timestamp TEXT, created_at TEXT NOT NULL)').run();
+      const days = Number(url.searchParams.get('days') ?? 30);
+      const cutoff = new Date(Date.now() - (Number.isFinite(days) ? days : 30) * 86400000).toISOString();
+      const symbol = url.searchParams.get('symbol');
+      const sql = symbol
+        ? 'SELECT generated_at, symbol, name, price, currency, unit, change24h, change_percent24h, timestamp FROM market_index_history WHERE generated_at >= ? AND symbol = ? ORDER BY generated_at ASC'
+        : 'SELECT generated_at, symbol, name, price, currency, unit, change24h, change_percent24h, timestamp FROM market_index_history WHERE generated_at >= ? ORDER BY generated_at ASC';
+      const stmt = symbol ? db.prepare(sql).bind(cutoff, symbol) : db.prepare(sql).bind(cutoff);
+      const res = await stmt.all();
+      return json({ ok: true, rows: res.results ?? [] });
+    } catch (e) {
+      return json({ ok: false, error: e instanceof Error ? e.message : String(e), rows: [] }, 500);
+    }
+  }
+  if (path === '/api/market-indices/history' && method === 'POST') {
+    const db = env.DB;
+    if (!db) return json({ ok: false, error: 'D1 binding not configured' }, 503);
+    try {
+      const body = await request.json().catch(() => ({})) as { generatedAt?: string; rows?: Array<{ symbol: string; name?: string; price: number | null; currency?: string; unit?: string; change24h?: number | null; changePercent24h?: number | null; timestamp?: string | null }> };
+      await db.prepare('CREATE TABLE IF NOT EXISTS market_index_history (id INTEGER PRIMARY KEY AUTOINCREMENT, generated_at TEXT NOT NULL, symbol TEXT NOT NULL, name TEXT, price REAL, currency TEXT, unit TEXT, change24h REAL, change_percent24h REAL, timestamp TEXT, created_at TEXT NOT NULL)').run();
+      const ga = body.generatedAt || new Date().toISOString();
+      const now = new Date().toISOString();
+      let inserted = 0;
+      for (const r of body.rows ?? []) {
+        const exists = await db.prepare('SELECT 1 FROM market_index_history WHERE generated_at = ? AND symbol = ?').bind(ga, r.symbol).first();
+        if (exists) continue;
+        await db.prepare('INSERT INTO market_index_history (generated_at, symbol, name, price, currency, unit, change24h, change_percent24h, timestamp, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(ga, r.symbol, r.name ?? null, r.price, r.currency ?? null, r.unit ?? null, r.change24h ?? null, r.changePercent24h ?? null, r.timestamp ?? null, now).run();
+        inserted++;
+      }
+      return json({ ok: true, inserted });
+    } catch (e) {
+      return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 500);
+    }
+  }
+  if (path === '/api/china-prices/health') {
+    const p = chinaPricesPayload();
+    const ageDays = Math.floor((Date.now() - new Date(p.generatedAt).getTime()) / 86400000);
+    return json({ ok: ageDays <= 3, generatedAt: p.generatedAt, ageDays, stale: ageDays > 3, verifiedRows: p.summary.verifiedRows, companiesVerified: p.summary.companiesVerified, companiesChecked: p.summary.companiesChecked, sourceDomains: p.summary.sourceDomains });
+  }
+
+  // D1-backed history of verified China price rows (optional; requires DB binding).
+  if (path === '/api/china-prices/history' && method === 'GET') {
+    const db = env.DB;
+    if (!db) return json({ ok: false, error: 'D1 binding not configured', rows: [] }, 503);
+    try {
+      await db.prepare('CREATE TABLE IF NOT EXISTS china_price_history (id INTEGER PRIMARY KEY AUTOINCREMENT, generated_at TEXT NOT NULL, row_id TEXT NOT NULL, company TEXT, product TEXT, value REAL, unit TEXT, date TEXT, verified_by INTEGER, created_at TEXT NOT NULL)').run();
+      const days = Number(url.searchParams.get('days') ?? 30);
+      const cutoff = new Date(Date.now() - (Number.isFinite(days) ? days : 30) * 86400000).toISOString();
+      const res = await db.prepare('SELECT generated_at, row_id, company, product, value, unit, date, verified_by FROM china_price_history WHERE generated_at >= ? ORDER BY generated_at ASC').bind(cutoff).all();
+      return json({ ok: true, rows: res.results ?? [] });
+    } catch (e) {
+      return json({ ok: false, error: e instanceof Error ? e.message : String(e), rows: [] }, 500);
+    }
+  }
+  if (path === '/api/china-prices/history' && method === 'POST') {
+    const db = env.DB;
+    if (!db) return json({ ok: false, error: 'D1 binding not configured' }, 503);
+    try {
+      const body = await request.json().catch(() => ({})) as { generatedAt?: string; rows?: Array<{ id: string; company: string; product: string; value: number | null; unit: string; date: string | null; verifiedBy: number }> };
+      await db.prepare('CREATE TABLE IF NOT EXISTS china_price_history (id INTEGER PRIMARY KEY AUTOINCREMENT, generated_at TEXT NOT NULL, row_id TEXT NOT NULL, company TEXT, product TEXT, value REAL, unit TEXT, date TEXT, verified_by INTEGER, created_at TEXT NOT NULL)').run();
+      const ga = body.generatedAt || new Date().toISOString();
+      const now = new Date().toISOString();
+      for (const r of body.rows ?? []) {
+        await db.prepare('INSERT INTO china_price_history (generated_at, row_id, company, product, value, unit, date, verified_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(ga, r.id, r.company, r.product, r.value, r.unit, r.date, r.verifiedBy, now).run();
+      }
+      return json({ ok: true, inserted: (body.rows ?? []).length });
+    } catch (e) {
+      return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 500);
+    }
+  }
+  if (path === '/api/china-prices/history' && method === 'DELETE') {
+    const db = env.DB;
+    if (!db) return json({ ok: false, error: 'D1 binding not configured' }, 503);
+    try {
+      const rowId = url.searchParams.get('row_id');
+      if (!rowId) return json({ ok: false, error: 'row_id query param required' }, 400);
+      await db.prepare('CREATE TABLE IF NOT EXISTS china_price_history (id INTEGER PRIMARY KEY AUTOINCREMENT, generated_at TEXT NOT NULL, row_id TEXT NOT NULL, company TEXT, product TEXT, value REAL, unit TEXT, date TEXT, verified_by INTEGER, created_at TEXT NOT NULL)').run();
+      const res = await db.prepare('DELETE FROM china_price_history WHERE row_id = ?').bind(rowId).run();
+      return json({ ok: true, deleted: res.meta?.changes ?? 0 });
+    } catch (e) {
+      return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 500);
+    }
+  }
   if (path === '/api/ai/status') {
     // Same role report as the Node gateway: names, models and hosts only, never keys.
     return json({ ok: true, ...aiStatus(env as unknown as AiEnv) });

@@ -64,6 +64,16 @@ const BANSOS_KEY_VAR = 'BANSOS_API_KEY';
 const BANSOS_BASE_URL = 'https://bansos.gratis/v1';
 const BANSOS_MODEL = 'gpt-6.2-sol';
 
+// freeaiapikey.com is OpenAI-compatible. Key is read from FREEAI_API_KEY.
+const FREEAI_KEY_VAR = 'FREEAI_API_KEY';
+const FREEAI_BASE_URL = 'https://api.freeaiapikey.com/v1';
+const FREEAI_MODEL = 'gpt-4.1-mini';
+
+// crowllm.com is OpenAI-compatible. Key is read from CROWLLM_API_KEY.
+const CROWLLM_KEY_VAR = 'CROWLLM_API_KEY';
+const CROWLLM_BASE_URL = 'https://crowllm.com/v1';
+const CROWLLM_MODEL = 'nemotron-3.5-super-vl:free';
+
 function envValue(env: AiEnv, name: string): string {
   const v = env[name];
   return typeof v === 'string' ? v.trim() : '';
@@ -137,6 +147,17 @@ export function aiChain(env: AiEnv, role: AiRole = 'chat'): AiProvider[] {
   if (primary) chain.push(primary);
   const fallback = resolveAiProvider(env, 'fallback');
   if (fallback && !chain.some((p) => sameProvider(p, fallback))) chain.push(fallback);
+  // Additional OpenAI-compatible providers (freeaiapikey, crowllm) used as extra fallbacks.
+  const extraKeys: Array<{ keyVar: string; base: string; model: string; label: string }> = [
+    { keyVar: FREEAI_KEY_VAR, base: FREEAI_BASE_URL, model: FREEAI_MODEL, label: 'freeaiapikey.com' },
+    { keyVar: CROWLLM_KEY_VAR, base: CROWLLM_BASE_URL, model: CROWLLM_MODEL, label: 'crowllm.com' },
+  ];
+  for (const ex of extraKeys) {
+    const k = envValue(env, ex.keyVar);
+    if (k && !chain.some((p) => p.apiKey === k)) {
+      chain.push({ role, api: 'chat', baseUrl: ex.base, apiKey: k, model: ex.model, label: ex.label });
+    }
+  }
   if (!chain.length) chain.push(legacyProvider(role));
   return chain;
 }
